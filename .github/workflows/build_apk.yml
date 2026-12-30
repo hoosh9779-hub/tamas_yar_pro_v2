@@ -18,7 +18,8 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
-      - run: |
+      - name: Build release APK
+        run: |
           mkdir -p lib
           for f in main.dart crm_core.dart auth_service.dart customer_repository.dart subscription_service.dart supabase_config.dart; do
             [ -f "$f" ] && mv "$f" "lib/$f" || true
@@ -26,6 +27,101 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create --org com.tamasyar.pro --project-name tamas_yar_pro .
           fi
+
+          python3 - <<'EOF'
+          import pathlib, re
+
+          # 1) Gradle wrapper -> 8.6
+          gw = pathlib.Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if gw.exists():
+              txt = gw.read_text(encoding="utf-8")
+              txt = re.sub(r"gradle-[0-9.]+-all\.zip", "gradle-8.6-all.zip", txt)
+              gw.write_text(txt, encoding="utf-8")
+
+          # 2) settings.gradle -> AGP 8.3.2 + Kotlin 1.9.24
+          sg = pathlib.Path("android/settings.gradle")
+          if sg.exists():
+              sg.write_text("""pluginManagement {
+              def flutterSdkPath = {
+                  def properties = new Properties()
+                  file("local.properties").withInputStream { properties.load(it) }
+                  def flutterSdkPath = properties.getProperty("flutter.sdk")
+                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+                  return flutterSdkPath
+              }()
+              includeBuild("${flutterSdkPath}/packages/flutter_tools/gradle")
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          plugins {
+              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+              id "com.android.application" version "8.3.2" apply false
+              id "org.jetbrains.kotlin.android" version "1.9.24" apply false
+          }
+          include ":app"
+          """, encoding="utf-8")
+
+          # 3) root build.gradle
+          rb = pathlib.Path("android/build.gradle")
+          if rb.exists():
+              rb.write_text("""allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.buildDir = "../build"
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects {
+              project.evaluationDependsOn(":app")
+          }
+          tasks.register("clean", Delete) {
+              delete rootProject.buildDir
+          }
+          """, encoding="utf-8")
+
+          # 4) app/build.gradle -> compileSdk 34 + namespace
+          ab = pathlib.Path("android/app/build.gradle")
+          if ab.exists():
+              ab.write_text("""plugins {
+              id "com.android.application"
+              id "kotlin-android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
+          android {
+              namespace = "com.tamasyar.pro"
+              compileSdk = 34
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+              defaultConfig {
+                  applicationId = "com.tamasyar.pro"
+                  minSdk = 21
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+              buildTypes {
+                  release {
+                      signingConfig = signingConfigs.debug
+                  }
+              }
+          }
+          flutter {
+              source = "../.."
+          }
+          """, encoding="utf-8")
+          EOF
+
           flutter pub get
           flutter build apk --release
       - uses: actions/upload-artifact@v4
