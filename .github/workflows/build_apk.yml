@@ -38,7 +38,20 @@ jobs:
               txt = re.sub(r"gradle-[0-9.]+-all\.zip", "gradle-8.6-all.zip", txt)
               gw.write_text(txt, encoding="utf-8")
 
-          # 2) settings.gradle -> AGP 8.3.2 + Kotlin 1.9.24
+          # 2) gradle.properties
+          gp = pathlib.Path("android/gradle.properties")
+          gp_text = gp.read_text(encoding="utf-8") if gp.exists() else ""
+          for line in [
+              "org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G",
+              "android.useAndroidX=true",
+              "android.enableJetifier=true",
+          ]:
+              key = line.split("=")[0]
+              if key not in gp_text:
+                  gp_text += "\n" + line
+          gp.write_text(gp_text.strip() + "\n", encoding="utf-8")
+
+          # 3) settings.gradle -> AGP 8.3.2 + Kotlin 1.9.24
           sg = pathlib.Path("android/settings.gradle")
           if sg.exists():
               sg.write_text("""pluginManagement {
@@ -64,7 +77,7 @@ jobs:
           include ":app"
           """, encoding="utf-8")
 
-          # 3) root build.gradle
+          # 4) root build.gradle + fallback compileSdk for plugins like app_links
           rb = pathlib.Path("android/build.gradle")
           if rb.exists():
               rb.write_text("""allprojects {
@@ -74,18 +87,28 @@ jobs:
               }
           }
           rootProject.buildDir = "../build"
-          subprojects {
+          subprojects { project ->
               project.buildDir = "${rootProject.buildDir}/${project.name}"
-          }
-          subprojects {
-              project.evaluationDependsOn(":app")
+              if (project.name != "app") {
+                  project.evaluationDependsOn(":app")
+                  project.afterEvaluate {
+                      if (project.hasProperty("android")) {
+                          def androidExt = project.extensions.findByName("android")
+                          if (androidExt != null && androidExt.hasProperty("compileSdkVersion")) {
+                              try {
+                                  androidExt.compileSdkVersion 34
+                              } catch (ignored) {}
+                          }
+                      }
+                  }
+              }
           }
           tasks.register("clean", Delete) {
               delete rootProject.buildDir
           }
           """, encoding="utf-8")
 
-          # 4) app/build.gradle -> compileSdk 34 + namespace
+          # 5) app/build.gradle
           ab = pathlib.Path("android/app/build.gradle")
           if ab.exists():
               ab.write_text("""plugins {
