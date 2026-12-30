@@ -66,12 +66,7 @@ jobs:
 
           rb = pathlib.Path("android/build.gradle")
           if rb.exists():
-              rb.write_text("""buildscript {
-              ext.compileSdkVersion = 34
-              ext.minSdkVersion = 21
-              ext.targetSdkVersion = 34
-          }
-          allprojects {
+              rb.write_text("""allprojects {
               repositories {
                   google()
                   mavenCentral()
@@ -82,11 +77,6 @@ jobs:
               project.buildDir = "${rootProject.buildDir}/${project.name}"
               if (project.name != "app") {
                   project.evaluationDependsOn(":app")
-              }
-              project.plugins.withId("com.android.library") {
-                  project.android {
-                      compileSdk 34
-                  }
               }
           }
           tasks.register("clean", Delete) {
@@ -128,6 +118,18 @@ jobs:
               source = "../.."
           }
           """, encoding="utf-8")
+
+          # Patch cached plugins that reference flutter.compileSdkVersion / minSdkVersion / targetSdkVersion
+          pub_cache = pathlib.Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          if pub_cache.exists():
+              for gradle_file in pub_cache.glob("*/android/build.gradle"):
+                  txt = gradle_file.read_text(encoding="utf-8")
+                  new_txt = txt
+                  new_txt = re.sub(r"\bflutter\.compileSdkVersion\b", "34", new_txt)
+                  new_txt = re.sub(r"\bflutter\.minSdkVersion\b", "21", new_txt)
+                  new_txt = re.sub(r"\bflutter\.targetSdkVersion\b", "34", new_txt)
+                  if new_txt != txt:
+                      gradle_file.write_text(new_txt, encoding="utf-8")
           EOF
 
           flutter build apk --release
