@@ -12,11 +12,46 @@ import 'supabase_config.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(
-    url: SupabaseConfig.url,
-    anonKey: SupabaseConfig.anonKey,
-  );
+  try {
+    await Supabase.initialize(
+      url: SupabaseConfig.url,
+      anonKey: SupabaseConfig.anonKey,
+    );
+  } catch (error) {
+    runApp(ErrorApp(error: error.toString()));
+    return;
+  }
   runApp(const TamasYarProApp());
+}
+
+class ErrorApp extends StatelessWidget {
+  const ErrorApp({required this.error, super.key});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('خطا در راه‌اندازی برنامه'),
+                  const SizedBox(height: 12),
+                  SelectableText(error, textDirection: TextDirection.ltr),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class TamasYarProApp extends StatelessWidget {
