@@ -1,3 +1,5 @@
+import 'dart:async' show runZonedGuarded;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show NumberFormat;
@@ -10,18 +12,31 @@ import 'customer_repository.dart';
 import 'subscription_service.dart';
 import 'supabase_config.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Supabase.initialize(
-      url: SupabaseConfig.url,
-      anonKey: SupabaseConfig.anonKey,
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      runApp(ErrorApp(error: details.exceptionAsString()));
+    };
+
+    try {
+      await Supabase.initialize(
+        url: SupabaseConfig.url,
+        anonKey: SupabaseConfig.anonKey,
+      );
+    } catch (error) {
+      runApp(ErrorApp(error: error.toString()));
+      return;
+    }
+
+    runApp(const TamasYarProApp());
+  }, (error, stackTrace) {
+    FlutterError.presentError(
+      FlutterErrorDetails(exception: error, stack: stackTrace),
     );
-  } catch (error) {
     runApp(ErrorApp(error: error.toString()));
-    return;
-  }
-  runApp(const TamasYarProApp());
+  });
 }
 
 class ErrorApp extends StatelessWidget {
